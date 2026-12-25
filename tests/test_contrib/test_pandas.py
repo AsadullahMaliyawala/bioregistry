@@ -110,6 +110,44 @@ class TestPandasUtils(unittest.TestCase):
             check_exact=True,  # Exact value comparison
         )
 
+    def test_validate_identifiers_target_column(self) -> None:
+        """Test storing the results of validating identifiers in a column."""
+        rows = [("go", "0000001"), ("go", "invalid")]
+        for kwargs in ({"prefix": "go"}, {"prefix_column": "prefix"}, {"prefix_column": 0}):
+            with self.subTest(kwargs=kwargs):
+                df = pd.DataFrame(rows, columns=["prefix", "identifier"])
+                res = brpd.validate_identifiers(df, "identifier", target_column="valid", **kwargs)
+                self.assertEqual([True, False], list(res))
+                self.assertEqual([True, False], list(df["valid"]))
+
+    def test_identifiers_to_curies_single_prefix(self) -> None:
+        """Test converting local unique identifiers to CURIEs with the same prefix."""
+        df = pd.DataFrame([("0000001",), (None,)], columns=["identifier"])
+        brpd.identifiers_to_curies(df, "identifier", prefix="GO", target_column="curie")
+        self.assertEqual("go:0000001", df["curie"][0])
+        self.assertTrue(pd.isna(df["curie"][1]))
+
+    def test_identifiers_to_iris(self) -> None:
+        """Test converting local unique identifiers to IRIs."""
+        iri = "http://purl.obolibrary.org/obo/GO_0000001"
+        for kwargs in ({"prefix": "GO"}, {"prefix_column": "prefix"}, {"prefix_column": 0}):
+            with self.subTest(kwargs=kwargs):
+                df = pd.DataFrame([("go", "0000001")], columns=["prefix", "identifier"])
+                brpd.identifiers_to_iris(df, "identifier", **kwargs)
+                self.assertEqual([iri], list(df["identifier"]))
+
+        with self.assertRaises(brpd.PrefixLocationError):
+            brpd.identifiers_to_iris(self.df, "identifier")
+
+    def test_curies_to_identifiers(self) -> None:
+        """Test splitting CURIEs, including ones that can't be parsed."""
+        df = pd.DataFrame([("GO:0000001",), ("nope:1",), ("nope",), (None,)], columns=["curie"])
+        brpd.curies_to_identifiers(df, "curie", target_column="identifier")
+        self.assertEqual("go", df["identifier_prefix"][0])
+        self.assertEqual("0000001", df["identifier"][0])
+        self.assertTrue(df["identifier_prefix"][1:].isna().all())
+        self.assertTrue(df["identifier"][1:].isna().all())
+
     def test_validate_curies(self) -> None:
         """Test validating CURIEs."""
         rows = [

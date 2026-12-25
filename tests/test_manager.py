@@ -5,6 +5,7 @@ from typing import ClassVar
 
 import bioregistry
 from bioregistry import Manager, Resource, parse_curie
+from bioregistry.constants import FailureReturnType
 from bioregistry.export.rdf_export import get_full_rdf
 from bioregistry.resource_manager import MappingsDiff
 
@@ -225,6 +226,15 @@ class TestResourceManager(unittest.TestCase):
             )
         }
         self.assertEqual(set(self.manager.registry), prefixes)
+
+    def test_parse_curie_failure_return_type(self) -> None:
+        """Test the return value for strings that can't be parsed."""
+        for curie in ["nope", "nope:1234"]:
+            with self.subTest(curie=curie):
+                self.assertEqual((None, None), parse_curie(curie))
+                self.assertIsNone(
+                    parse_curie(curie, on_failure_return_type=FailureReturnType.single)
+                )
 
     def test_parse_curie(self) -> None:
         """Test parsing CURIEs."""

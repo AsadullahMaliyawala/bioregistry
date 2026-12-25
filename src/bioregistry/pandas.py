@@ -246,7 +246,7 @@ def validate_identifiers(
     column: int | str,
     *,
     prefix: str | None = None,
-    prefix_column: str | None = None,
+    prefix_column: int | str | None = None,
     target_column: str | None = None,
     use_tqdm: bool = False,
 ) -> pd.Series[bool]:
@@ -295,37 +295,39 @@ def validate_identifiers(
     ):
         raise PrefixLocationError
     elif prefix is not None:
-        return _help_validate_identifiers(df, column, prefix)
+        results = _help_validate_identifiers(df, column, prefix)
     else:  # prefix_column is not None
+        prefix_column = _norm_column(df, cast("int | str", prefix_column))
         prefixes = df[prefix_column].unique()
         if 0 == len(prefixes):
             raise ValueError(f"No prefixes found in column {prefix_column}")
         if 1 == len(prefixes):
-            return _help_validate_identifiers(df, column, next(iter(prefixes)))
-        patterns: dict[str, Pattern[str] | None] = {}
-        for prefix_column_value in df[prefix_column].unique():
-            if pd.isna(prefix_column_value):
-                continue
-            pattern = bioregistry.get_pattern(prefix_column_value)
-            patterns[prefix_column_value] = re.compile(pattern) if pattern else None
+            results = _help_validate_identifiers(df, column, next(iter(prefixes)))
+        else:
+            patterns: dict[str, Pattern[str] | None] = {}
+            for prefix_column_value in prefixes:
+                if pd.isna(prefix_column_value):
+                    continue
+                pattern = bioregistry.get_pattern(prefix_column_value)
+                patterns[prefix_column_value] = re.compile(pattern) if pattern else None
 
-        def _validate_lambda(_p: str | None, _i: str) -> bool | None:
-            if _p is None:
-                return None
-            _pattern = patterns.get(_p)
-            if _pattern is None:
-                return None
-            return bool(_pattern.fullmatch(_i))
+            def _validate_lambda(_p: str | None, _i: str) -> bool | None:
+                if _p is None:
+                    return None
+                _pattern = patterns.get(_p)
+                if _pattern is None:
+                    return None
+                return bool(_pattern.fullmatch(_i))
 
-        # pandas has its own internal notion of none's,
-        # so even though this should be a pd.Series[bool | None],
-        # we squash it down
-        results = _multi_column_map(
-            df,
-            [cast(str, prefix_column), column],
-            _validate_lambda,
-            use_tqdm=use_tqdm,
-        )
+            # pandas has its own internal notion of none's,
+            # so even though this should be a pd.Series[bool | None],
+            # we squash it down
+            results = _multi_column_map(
+                df,
+                [prefix_column, column],
+                _validate_lambda,
+                use_tqdm=use_tqdm,
+            )
     if target_column:
         df[target_column] = results
     return results
@@ -408,9 +410,7 @@ def identifiers_to_curies(
 
         df[target_column] = (
             df[column]
-            .map(
-                functools.partial(bioregistry.curie_to_str, prefix=norm_prefix), na_action="ignore"
-            )
+            .map(functools.partial(bioregistry.curie_to_str, norm_prefix), na_action="ignore")
             .astype("string")
         )
     elif prefix_column is not None:
@@ -426,8 +426,8 @@ def identifiers_to_iris(
     df: pd.DataFrame,
     column: int | str,
     *,
-    prefix: str,
-    prefix_column: str | None = None,
+    prefix: str | None = None,
+    prefix_column: int | str | None = None,
     target_column: str | None = None,
     use_tqdm: bool = False,
 ) -> None:
@@ -472,11 +472,11 @@ def identifiers_to_iris(
             raise ValueError
         df[target_column or column] = (
             df[column]
-            .map(functools.partial(bioregistry.get_iri, prefix=norm_prefix), na_action="ignore")
+            .map(functools.partial(bioregistry.get_iri, norm_prefix), na_action="ignore")
             .astype("string")
         )
     else:  # prefix_column is not None
-        prefix_column = _norm_column(df, prefix_column)
+        prefix_column = _norm_column(df, cast("int | str", prefix_column))
         df[target_column or column] = _multi_column_map(
             df, [prefix_column, column], bioregistry.get_iri, use_tqdm=use_tqdm
         )

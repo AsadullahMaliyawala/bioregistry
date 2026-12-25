@@ -655,7 +655,7 @@ class Manager:
             prefix,
             identifier,
             use_preferred=use_preferred,
-            on_failure_return_type=FailureReturnType.single,
+            on_failure_return_type=on_failure_return_type,
             strict=strict,
         )
 
